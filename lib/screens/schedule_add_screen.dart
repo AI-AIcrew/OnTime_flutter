@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../models/schedule.dart';
+import '../services/gemini_service.dart';
+import '../services/location_service.dart';
 
 class ScheduleAddScreen extends StatefulWidget {
   final Schedule? initialSchedule;
@@ -32,6 +34,11 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
   final _departureController = TextEditingController();
   final _bufferController = TextEditingController();
   final _memoController = TextEditingController();
+  final _naturalInputController = TextEditingController();
+  final GeminiService _geminiService = GeminiService();
+  bool _isLoadingLocation = false;
+
+  bool _isAnalyzing = false;
 
   int? _selectedBufferMinutes = 10;
   MobilityMode _selectedMobilityMode = MobilityMode.walking;
@@ -66,6 +73,41 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
     }
   }
 
+  Future<void> _loadCurrentLocation() async {
+    setState(() {
+      _isLoadingLocation = true;
+    });
+
+    try {
+      final location = await LocationService.getCurrentLocation();
+      debugPrint('현재 GPS 좌표: ${location?.latitude}, ${location?.longitude}');
+
+      if (!mounted) return;
+
+      if (location != null) {
+        final address = await LocationService.reverseGeocode(
+          latitude: location.latitude,
+          longitude: location.longitude,
+        );
+
+        if (!mounted) return;
+
+        _departureController.text = address ?? '';
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('현재 위치를 가져오지 못했습니다: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingLocation = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _titleController.dispose();
@@ -73,6 +115,7 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
     _departureController.dispose();
     _bufferController.dispose();
     _memoController.dispose();
+    _naturalInputController.dispose();
     super.dispose();
   }
 
@@ -122,6 +165,93 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
         '${time.minute.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _analyzeNaturalInput() async {
+    final userInput = _naturalInputController.text.trim();
+
+    if (userInput.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('일정 내용을 입력해 주세요.')));
+      return;
+    }
+
+    if (userInput.length > 100) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('일정 내용은 100자 이내로 입력해 주세요.')));
+      return;
+    }
+
+    setState(() {
+      _isAnalyzing = true;
+    });
+
+    try {
+      final data = await _geminiService.analyzeSchedule(userInput);
+
+      if (!mounted) return;
+
+      setState(() {
+        _titleController.text = data['title']?.toString() ?? '';
+        _locationController.text = data['location']?.toString() ?? '';
+
+        final dateText = data['date']?.toString();
+        if (dateText != null) {
+          final parsedDate = DateTime.tryParse(dateText);
+          if (parsedDate != null) {
+            _selectedDate = parsedDate;
+          }
+        }
+
+        final timeText = data['startTime']?.toString();
+        if (timeText != null) {
+          final parts = timeText.split(':');
+          if (parts.length == 2) {
+            _selectedStartTime = TimeOfDay(
+              hour: int.tryParse(parts[0]) ?? 9,
+              minute: int.tryParse(parts[1]) ?? 0,
+            );
+          }
+        }
+
+        final mobility = data['mobilityMode']?.toString();
+        switch (mobility) {
+          case 'walking':
+            _selectedMobilityMode = MobilityMode.walking;
+            break;
+          case 'bicycle':
+            _selectedMobilityMode = MobilityMode.bicycle;
+            break;
+          case 'kickboard':
+            _selectedMobilityMode = MobilityMode.kickboard;
+            break;
+          case 'driving':
+            _selectedMobilityMode = MobilityMode.driving;
+            break;
+        }
+
+        final aiMemo = data['memo']?.toString();
+
+        if (aiMemo != null && aiMemo.trim().isNotEmpty) {
+          _memoController.text = aiMemo;
+        }
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('AI 일정 분석이 완료되었습니다.')));
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('일정 분석 실패: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+        });
+      }
+    }
+  }
+
   InputDecoration _inputDecoration({required String hintText, IconData? icon}) {
     return InputDecoration(
       hintText: hintText,
@@ -153,6 +283,86 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
                 style: const TextStyle(
                   fontSize: 15,
                   color: OnTimeColors.darkBrown,
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // ==============================
+              // AI 자연어 일정 입력
+              // ==============================
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3E8),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: OnTimeColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.auto_awesome, color: OnTimeColors.primary),
+                        SizedBox(width: 8),
+                        Text(
+                          'AI 일정 자동 등록',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: OnTimeColors.darkBrown,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '일정 내용을 문장으로 입력하면 AI가 자동으로 정리합니다.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _naturalInputController,
+                      maxLength: 100,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: '예: 내일 오후 2시에 도서관에서 팀 회의가 있어. 자전거로 갈 거야.',
+                        border: OutlineInputBorder(),
+                        filled: true,
+                        fillColor: Colors.white,
+                        counterText: '',
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${_naturalInputController.text.length}/100자',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _isAnalyzing ? null : _analyzeNaturalInput,
+                        icon: _isAnalyzing
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.auto_awesome),
+                        label: Text(_isAnalyzing ? 'AI 분석 중...' : 'AI 일정 분석하기'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: OnTimeColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -236,12 +446,36 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              TextField(
-                controller: _departureController,
-                decoration: _inputDecoration(
-                  hintText: '예: 현재 위치 또는 집 주소',
-                  icon: Icons.trip_origin,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _departureController,
+                      decoration: _inputDecoration(
+                        hintText: '예: 현재 위치 또는 집 주소',
+                        icon: Icons.trip_origin,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: _isLoadingLocation ? null : _loadCurrentLocation,
+                    tooltip: '현재 위치 가져오기',
+                    icon: _isLoadingLocation
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: OnTimeColors.primary,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.my_location,
+                            color: OnTimeColors.primary,
+                          ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               const Text(
@@ -367,9 +601,14 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
                   color: OnTimeColors.darkBrown,
                 ),
               ),
+
               const SizedBox(height: 8),
               TextField(
                 controller: _memoController,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                autocorrect: true,
+                enableSuggestions: true,
                 maxLines: 4,
                 decoration: _inputDecoration(
                   hintText: '필요한 내용을 입력해주세요.',
