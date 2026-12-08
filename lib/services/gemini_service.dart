@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class GeminiService {
-  // Firebase Functions 로컬 에뮬레이터 주소
+  // Cloudflare Workers AI 서버 주소
   static const String _baseUrl =
-      'http://192.168.219.100:5001/ontime-93484/us-central1/analyzeSchedule';
+      'https://ontime-backend.shuunn0000.workers.dev/analyzeSchedule';
 
   /// 자연어 문장을 Gemini로 분석하여 일정 정보 반환
   Future<Map<String, dynamic>> analyzeSchedule(String userInput) async {
