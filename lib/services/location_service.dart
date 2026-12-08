@@ -52,7 +52,7 @@ class LocationService {
     required double longitude,
   }) async {
     final uri = Uri.parse(
-      'http://127.0.0.1:5001/ontime-93484/us-central1/reverseGeocode',
+      'http://192.168.219.100:5001/ontime-93484/us-central1/reverseGeocode',
     );
 
     final response = await http.post(

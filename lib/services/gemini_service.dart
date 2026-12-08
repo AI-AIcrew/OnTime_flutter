@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 class GeminiService {
   // Firebase Functions 로컬 에뮬레이터 주소
   static const String _baseUrl =
-      'http://10.0.2.2:5001/ontime-93484/us-central1/analyzeSchedule';
+      'http://192.168.219.100:5001/ontime-93484/us-central1/analyzeSchedule';
 
   /// 자연어 문장을 Gemini로 분석하여 일정 정보 반환
   Future<Map<String, dynamic>> analyzeSchedule(String userInput) async {
@@ -25,7 +25,7 @@ class GeminiService {
             body: utf8.encode(jsonEncode({'text': userInput.trim()})),
           )
           .timeout(
-            const Duration(seconds: 20),
+            const Duration(seconds: 55),
             onTimeout: () {
               throw Exception('서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.');
             },

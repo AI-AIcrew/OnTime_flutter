@@ -108,6 +108,10 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
     }
   }
 
+  void _onNaturalInputChanged() {
+    setState(() {});
+  }
+
   @override
   void dispose() {
     _titleController.dispose();
@@ -166,6 +170,7 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
   }
 
   Future<void> _analyzeNaturalInput() async {
+    if (_isAnalyzing) return;
     final userInput = _naturalInputController.text.trim();
 
     if (userInput.isEmpty) {
@@ -325,12 +330,14 @@ class _ScheduleAddScreenState extends State<ScheduleAddScreen> {
                       controller: _naturalInputController,
                       maxLength: 100,
                       maxLines: 3,
+                      onChanged: (_) => _onNaturalInputChanged(),
                       decoration: const InputDecoration(
                         hintText: '예: 내일 오후 2시에 도서관에서 팀 회의가 있어. 자전거로 갈 거야.',
                         border: OutlineInputBorder(),
                         filled: true,
                         fillColor: Colors.white,
                         counterText: '',
+                        counter: SizedBox.shrink(),
                       ),
                     ),
                     Align(

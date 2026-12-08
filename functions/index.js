@@ -8,7 +8,7 @@
  */
 
 const { setGlobalOptions } = require("firebase-functions");
-const { onRequest } = require("firebase-functions/https");
+const { onRequest } = require("firebase-functions/v2/https");
 const { GoogleGenAI } = require("@google/genai");
 // const logger = require("firebase-functions/logger");
 
@@ -171,8 +171,9 @@ exports.reverseGeocode = onRequest(
 );
 
 // Gemini 자연어 일정 분석
+
 exports.analyzeSchedule = onRequest(
-  { cors: true },
+  { cors: true, timeoutSeconds: 120 },
   async (request, response) => {
     if (request.method !== "POST") {
       return response.status(405).json({
@@ -264,7 +265,7 @@ exports.analyzeSchedule = onRequest(
       console.log("Gemini API 요청 시작");
 
       let result;
-      const maxAttempts = 3;
+      const maxAttempts = 1;
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
